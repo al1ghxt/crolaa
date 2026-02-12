@@ -1,0 +1,1155 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  ShoppingBag, 
+  Menu, 
+  X, 
+  Heart, 
+  Search, 
+  Star, 
+  ArrowRight, 
+  Instagram, 
+  Facebook, 
+  Twitter, 
+  MapPin, 
+  Mail, 
+  Phone,
+  Filter,
+  ChevronDown,
+  Gift,
+  Package,
+  Scissors,
+  Smile,
+  Sparkles,
+  MessageCircle,
+  Send,
+  Loader2,
+  Bot,
+  Wand2
+} from 'lucide-react';
+
+/**
+ * CONFIGURATION & MOCK DATA
+ */
+const CONFIG = {
+  storeName: "Crolaa",
+  owner: "Shrila Pillewan",
+  whatsappNumber: "919999999999", // Replace with actual number
+  upiId: "crolaa@upi", // Replace with actual UPI
+  currency: "₹",
+  shippingThreshold: 999,
+  shippingCost: 99
+};
+
+// --- GEMINI API UTILITY ---
+const callGemini = async (prompt, systemPrompt = "") => {
+  const apiKey = ""; // Set at runtime
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+  
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    systemInstruction: { parts: [{ text: systemPrompt }] }
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    
+    if (!response.ok) throw new Error('Gemini API Error');
+    
+    const data = await response.json();
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, I couldn't think of a response right now! 🧶";
+  } catch (error) {
+    console.error("AI Error:", error);
+    return "Oops! My yarn got tangled. Please try again later. 💕";
+  }
+};
+
+const CATEGORIES = [
+  { id: 'all', name: 'All' },
+  { id: 'plushies', name: 'Amigurumi & Plushies' },
+  { id: 'bags', name: 'Bags & Totes' },
+  { id: 'accessories', name: 'Accessories' },
+  { id: 'decor', name: 'Home Décor' },
+  { id: 'wearables', name: 'Wearables' }
+];
+
+const PRODUCTS = [
+  {
+    id: "prod_001",
+    name: "Strawberry Amigurumi",
+    category: "plushies",
+    price: 499,
+    originalPrice: 599,
+    image: "https://images.unsplash.com/photo-1610128960763-714cf9e3cb1a?auto=format&fit=crop&q=80&w=600",
+    description: "A super soft, handmade strawberry plushie perfect for desk decor or cuddling.",
+    tags: ["Bestseller", "Cute"],
+    inStock: true
+  },
+  {
+    id: "prod_002",
+    name: "Lavender Tote Bag",
+    category: "bags",
+    price: 899,
+    originalPrice: 1199,
+    image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&q=80&w=600",
+    description: "Eco-friendly cotton crochet tote in a soothing lavender shade. Sturdy and stylish.",
+    tags: ["New"],
+    inStock: true
+  },
+  {
+    id: "prod_003",
+    name: "Daisy Scrunchie Set",
+    category: "accessories",
+    price: 249,
+    originalPrice: 299,
+    image: "https://images.unsplash.com/photo-1606293926075-69a00dbfde81?auto=format&fit=crop&q=80&w=600",
+    description: "Set of 3 handmade floral scrunchies that are gentle on your hair.",
+    tags: ["Popular"],
+    inStock: true
+  },
+  {
+    id: "prod_004",
+    name: "Sunflower Granny Square Top",
+    category: "wearables",
+    price: 1299,
+    originalPrice: 1599,
+    image: "https://images.unsplash.com/photo-1620799140408-ed5341cd2431?auto=format&fit=crop&q=80&w=600",
+    description: "Boho-chic crop top featuring classic sunflower granny squares. Breathable cotton.",
+    tags: ["Custom"],
+    inStock: true
+  },
+  {
+    id: "prod_005",
+    name: "Bear Keychain",
+    category: "accessories",
+    price: 299,
+    originalPrice: 0,
+    image: "https://images.unsplash.com/photo-1628266207398-386629cb8c56?auto=format&fit=crop&q=80&w=600",
+    description: "Adorable mini bear keychain to accessorize your bag or keys.",
+    tags: ["Cute"],
+    inStock: true
+  },
+  {
+    id: "prod_006",
+    name: "Coaster Set (4 pcs)",
+    category: "decor",
+    price: 399,
+    originalPrice: 499,
+    image: "https://images.unsplash.com/photo-1605218427360-692798ce7b23?auto=format&fit=crop&q=80&w=600",
+    description: "Protect your surfaces with these aesthetic pastel crochet coasters.",
+    tags: ["Gift Idea"],
+    inStock: true
+  }
+];
+
+const TESTIMONIALS = [
+  { id: 1, name: "Ananya S.", text: "The quality is unmatched! My tote bag is so sturdy and cute.", rating: 5 },
+  { id: 2, name: "Priya M.", text: "Ordered a custom plushie for my niece, she refuses to let it go!", rating: 5 },
+  { id: 3, name: "Rahul K.", text: "Packaging was so thoughtful. Felt like opening a gift.", rating: 4 }
+];
+
+/**
+ * UTILITY COMPONENTS
+ */
+const Badge = ({ children, type }) => {
+  const colors = {
+    Bestseller: "bg-yellow-100 text-yellow-800",
+    New: "bg-blue-100 text-blue-800",
+    Custom: "bg-purple-100 text-purple-800",
+    Popular: "bg-pink-100 text-pink-800",
+    "Gift Idea": "bg-green-100 text-green-800"
+  };
+  return (
+    <span className={`text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-full ${colors[type] || "bg-gray-100 text-gray-800"}`}>
+      {children}
+    </span>
+  );
+};
+
+const SectionTitle = ({ title, subtitle }) => (
+  <div className="text-center mb-12">
+    <h2 className="font-serif text-3xl md:text-4xl text-[#3B2F2F] mb-3">{title}</h2>
+    <div className="h-1 w-16 bg-[#F4C2C2] mx-auto mb-4 rounded-full"></div>
+    {subtitle && <p className="text-[#8E7676] font-light max-w-2xl mx-auto">{subtitle}</p>}
+  </div>
+);
+
+/**
+ * AI GIFT BUDDY COMPONENT (New Feature)
+ */
+const AiGiftBuddy = ({ products, onClose }) => {
+  const [messages, setMessages] = useState([
+    { role: 'ai', text: "Hi! I'm your Crolaa Gift Buddy. 🧶✨ Tell me who you're shopping for, and I'll help you find the perfect handmade gift!" }
+  ]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const messagesEndRef = useRef(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(scrollToBottom, [messages]);
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!input.trim()) return;
+
+    const userMsg = input;
+    setMessages(prev => [...prev, { role: 'user', text: userMsg }]);
+    setInput('');
+    setIsLoading(true);
+
+    const productContext = products.map(p => `${p.name} (₹${p.price}, ${p.category})`).join(', ');
+    const systemPrompt = `You are a friendly, bubbly sales assistant for 'Crolaa', a handmade crochet store. 
+    Your tone is cute, warm, and helpful. Use emojis like 🧶, ✨, 💕.
+    
+    Here is our product catalog: [${productContext}].
+    
+    If the user asks for recommendations, suggest specific items from the catalog. 
+    If nothing matches perfectly, suggest a "Custom Order" and explain that we can make anything!
+    Keep responses short (under 50 words) and conversational.`;
+
+    const response = await callGemini(userMsg, systemPrompt);
+    
+    setMessages(prev => [...prev, { role: 'ai', text: response }]);
+    setIsLoading(false);
+  };
+
+  return (
+    <div className="fixed bottom-24 right-6 w-80 md:w-96 bg-white rounded-2xl shadow-2xl border border-[#F0D9DA] z-40 flex flex-col overflow-hidden animate-fade-in font-sans">
+      {/* Header */}
+      <div className="bg-[#3B2F2F] p-4 flex justify-between items-center text-white">
+        <div className="flex items-center gap-2">
+          <Bot size={20} className="text-[#F4C2C2]" />
+          <span className="font-medium">Gift Buddy</span>
+        </div>
+        <button onClick={onClose} className="hover:text-[#F4C2C2]"><X size={18} /></button>
+      </div>
+
+      {/* Messages */}
+      <div className="h-80 overflow-y-auto p-4 bg-[#FFF8F0] space-y-3">
+        {messages.map((msg, i) => (
+          <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[80%] p-3 rounded-2xl text-sm ${
+              msg.role === 'user' 
+                ? 'bg-[#D4A5A5] text-white rounded-br-none' 
+                : 'bg-white text-[#3B2F2F] shadow-sm rounded-bl-none border border-[#F0D9DA]'
+            }`}>
+              {msg.text}
+            </div>
+          </div>
+        ))}
+        {isLoading && (
+          <div className="flex justify-start">
+            <div className="bg-white p-3 rounded-2xl rounded-bl-none border border-[#F0D9DA] shadow-sm">
+              <Loader2 size={16} className="animate-spin text-[#D4A5A5]" />
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Input */}
+      <form onSubmit={handleSend} className="p-3 bg-white border-t border-gray-100 flex gap-2">
+        <input 
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="I need a gift for..."
+          className="flex-1 bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-[#D4A5A5]"
+        />
+        <button 
+          type="submit" 
+          disabled={isLoading || !input.trim()}
+          className="bg-[#3B2F2F] text-white p-2 rounded-full hover:bg-[#D4A5A5] disabled:opacity-50 transition-colors"
+        >
+          <Send size={18} />
+        </button>
+      </form>
+    </div>
+  );
+};
+
+/**
+ * MAIN APP COMPONENT
+ */
+export default function App() {
+  // --- STATE ---
+  const [view, setView] = useState('home'); // home, shop, product, about, custom, contact
+  const [cart, setCart] = useState([]);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isAiChatOpen, setIsAiChatOpen] = useState(false); // Added AI Chat State
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
+  
+  // Checkout State
+  const [checkoutStep, setCheckoutStep] = useState('cart'); // cart, details, success
+  const [orderDetails, setOrderDetails] = useState({
+    name: '', phone: '', email: '', address: '', pincode: '', notes: ''
+  });
+  const [lastOrderTotal, setLastOrderTotal] = useState(0);
+
+  // --- EFFECTS ---
+  useEffect(() => {
+    const savedCart = localStorage.getItem('crolaa_cart');
+    if (savedCart) setCart(JSON.parse(savedCart));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('crolaa_cart', JSON.stringify(cart));
+  }, [cart]);
+
+  // --- HANDLERS ---
+  const addToCart = (product, qty = 1) => {
+    setCart(prev => {
+      const existing = prev.find(item => item.id === product.id);
+      if (existing) {
+        return prev.map(item => item.id === product.id ? { ...item, qty: item.qty + qty } : item);
+      }
+      return [...prev, { ...product, qty }];
+    });
+    setIsCartOpen(true);
+  };
+
+  const removeFromCart = (id) => {
+    setCart(prev => prev.filter(item => item.id !== id));
+  };
+
+  const updateQty = (id, delta) => {
+    setCart(prev => prev.map(item => {
+      if (item.id === id) {
+        const newQty = Math.max(1, item.qty + delta);
+        return { ...item, qty: newQty };
+      }
+      return item;
+    }));
+  };
+
+  const getCartTotal = () => cart.reduce((acc, item) => acc + (item.price * item.qty), 0);
+  
+  const handleProductClick = (product) => {
+    setSelectedProduct(product);
+    setView('product');
+    window.scrollTo(0,0);
+  };
+
+  const handleNav = (target) => {
+    setView(target);
+    setIsMenuOpen(false);
+    window.scrollTo(0,0);
+  };
+
+  // --- WHATSAPP CHECKOUT LOGIC ---
+  const handleCheckout = (e) => {
+    e.preventDefault();
+    
+    const subtotal = getCartTotal();
+    const shipping = subtotal > CONFIG.shippingThreshold ? 0 : CONFIG.shippingCost;
+    const total = subtotal + shipping;
+    setLastOrderTotal(total);
+
+    // Build items string
+    const itemsList = cart.map((item, idx) => 
+      `${idx + 1}. ${item.name} × ${item.qty} — ₹${item.price * item.qty}`
+    ).join('\n');
+
+    // Build message
+    const message = `
+🧶 *New Order from Crolaa Website!* 🧶
+
+👤 *Customer Details:*
+Name: ${orderDetails.name}
+Phone: ${orderDetails.phone}
+Email: ${orderDetails.email || 'N/A'}
+Address: ${orderDetails.address}
+Pincode: ${orderDetails.pincode}
+
+🛒 *Order Details:*
+${itemsList}
+
+💰 *Order Summary:*
+Subtotal: ₹${subtotal}
+Shipping: ${shipping === 0 ? 'Free' : '₹' + shipping}
+*Total: ₹${total}*
+
+📝 *Special Instructions:*
+${orderDetails.notes || 'None'}
+
+💳 *Payment:* Pending (UPI/QR)
+    `.trim();
+
+    // Open WhatsApp
+    const encodedMsg = encodeURIComponent(message);
+    const whatsappUrl = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodedMsg}`;
+    window.open(whatsappUrl, '_blank');
+
+    // Move to payment step
+    setCheckoutStep('success');
+    setCart([]); // Clear cart (optional, based on preference)
+  };
+
+  // --- SUB-COMPONENTS (RENDER HELPERS) ---
+
+  const renderProductCard = (product) => (
+    <div key={product.id} className="group bg-white rounded-2xl p-3 shadow-sm hover:shadow-md transition-all duration-300 border border-[#F0D9DA]">
+      <div 
+        className="relative overflow-hidden rounded-xl aspect-square cursor-pointer bg-gray-100"
+        onClick={() => handleProductClick(product)}
+      >
+        <img 
+          src={product.image} 
+          alt={product.name} 
+          className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-500"
+        />
+        {product.tags.map((tag, i) => (
+          <div key={i} className="absolute top-2 left-2">
+            <Badge type={tag}>{tag}</Badge>
+          </div>
+        ))}
+        {/* Quick Add Overlay */}
+        <div className="absolute inset-x-0 bottom-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex justify-center">
+            <button 
+              onClick={(e) => { e.stopPropagation(); addToCart(product); }}
+              className="bg-white text-[#3B2F2F] shadow-lg rounded-full px-4 py-2 text-sm font-semibold flex items-center gap-2 hover:bg-[#F4C2C2]"
+            >
+              <ShoppingBag size={14} /> Add to Bag
+            </button>
+        </div>
+      </div>
+      <div className="mt-4 px-1 pb-2">
+        <div className="text-xs text-[#8E7676] uppercase tracking-wide mb-1">{CATEGORIES.find(c => c.id === product.category)?.name}</div>
+        <h3 
+          className="font-serif text-lg text-[#3B2F2F] cursor-pointer hover:text-[#C9799E]"
+          onClick={() => handleProductClick(product)}
+        >
+          {product.name}
+        </h3>
+        <div className="flex items-center gap-2 mt-1">
+          <span className="font-bold text-[#3B2F2F]">₹{product.price}</span>
+          {product.originalPrice > product.price && (
+            <span className="text-xs text-gray-400 line-through">₹{product.originalPrice}</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  // --- VIEW: HOME ---
+  const HomeView = () => (
+    <>
+      {/* Hero */}
+      <section className="relative bg-[#FFF8F0] overflow-hidden">
+        <div className="absolute top-[-50px] right-[-50px] w-64 h-64 bg-[#F4C2C2] rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-blob"></div>
+        <div className="absolute bottom-[-50px] left-[-50px] w-64 h-64 bg-[#C3AED6] rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-blob animation-delay-2000"></div>
+        
+        <div className="container mx-auto px-6 py-20 md:py-32 relative z-10 flex flex-col md:flex-row items-center">
+          <div className="md:w-1/2 text-center md:text-left">
+            <span className="text-[#C9799E] font-medium tracking-wider text-sm uppercase mb-4 block animate-fade-in">Handmade with Love</span>
+            <h1 className="font-serif text-5xl md:text-6xl text-[#3B2F2F] leading-tight mb-6">
+              Handcrafted Crochet, <br/><span className="italic text-[#D4A5A5]">Made Just for You</span>
+            </h1>
+            <p className="text-[#8E7676] text-lg mb-8 max-w-lg mx-auto md:mx-0">
+              Discover adorable handmade crochet pieces — from plushies to wearables — crafted with care and creativity.
+            </p>
+            <button 
+              onClick={() => handleNav('shop')}
+              className="bg-[#3B2F2F] text-white px-8 py-4 rounded-full font-medium hover:bg-[#D4A5A5] hover:shadow-lg transition-all transform hover:-translate-y-1"
+            >
+              Shop Collection
+            </button>
+          </div>
+          <div className="md:w-1/2 mt-12 md:mt-0 relative">
+             <div className="relative z-10 rounded-[3rem] overflow-hidden shadow-2xl rotate-2 hover:rotate-0 transition-transform duration-500 border-4 border-white">
+                <img src="https://images.unsplash.com/photo-1616641153678-013b860b2978?auto=format&fit=crop&q=80&w=800" alt="Crochet Hero" className="w-full" />
+             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Categories */}
+      <section className="py-20 bg-white">
+        <div className="container mx-auto px-6">
+          <SectionTitle title="Shop by Category" />
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+            {CATEGORIES.filter(c => c.id !== 'all').map(cat => (
+              <div 
+                key={cat.id} 
+                className="flex flex-col items-center cursor-pointer group"
+                onClick={() => { setSelectedCategory(cat.id); handleNav('shop'); }}
+              >
+                <div className="w-24 h-24 md:w-32 md:h-32 rounded-full overflow-hidden mb-4 border-4 border-[#FFF8F0] shadow-md group-hover:border-[#F4C2C2] transition-colors">
+                   <img 
+                    src={`https://source.unsplash.com/random/300x300?crochet,${cat.id}`} 
+                    onError={(e) => e.target.src = "https://images.unsplash.com/photo-1584992236310-6eddd724a400?auto=format&fit=crop&q=80&w=300"}
+                    alt={cat.name} 
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" 
+                  />
+                </div>
+                <h3 className="text-[#3B2F2F] font-medium text-center group-hover:text-[#D4A5A5] transition-colors">{cat.name}</h3>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Best Sellers */}
+      <section className="py-20 bg-white">
+         <div className="container mx-auto px-6">
+            <SectionTitle title="New Arrivals & Favorites" subtitle="Our most loved pieces, ready to find a new home." />
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+               {PRODUCTS.slice(0, 4).map(product => renderProductCard(product))}
+            </div>
+            <div className="text-center mt-12">
+               <button 
+                  onClick={() => handleNav('shop')}
+                  className="inline-flex items-center gap-2 border-b-2 border-[#3B2F2F] pb-1 text-[#3B2F2F] hover:text-[#D4A5A5] hover:border-[#D4A5A5] transition-colors"
+               >
+                  View All Products <ArrowRight size={16} />
+               </button>
+            </div>
+         </div>
+      </section>
+
+      {/* Testimonials */}
+      <section className="py-20 bg-[#F4C2C2] bg-opacity-20">
+        <div className="container mx-auto px-6">
+           <SectionTitle title="Happy Customers" />
+           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              {TESTIMONIALS.map(t => (
+                <div key={t.id} className="bg-white p-6 rounded-2xl shadow-sm relative">
+                   <div className="text-[#F4C2C2] absolute top-4 right-4 opacity-50 text-4xl font-serif">"</div>
+                   <div className="flex gap-1 mb-4 text-yellow-400">
+                      {[...Array(t.rating)].map((_, i) => <Star key={i} size={16} fill="currentColor" />)}
+                   </div>
+                   <p className="text-[#8E7676] mb-4 italic">{t.text}</p>
+                   <p className="font-bold text-[#3B2F2F] text-sm">- {t.name}</p>
+                </div>
+              ))}
+           </div>
+        </div>
+      </section>
+    </>
+  );
+
+  // --- VIEW: SHOP ---
+  const ShopView = () => {
+    let filtered = PRODUCTS;
+    if (selectedCategory !== 'all') {
+      filtered = filtered.filter(p => p.category === selectedCategory);
+    }
+
+    if (sortBy === 'low-high') filtered.sort((a,b) => a.price - b.price);
+    if (sortBy === 'high-low') filtered.sort((a,b) => b.price - a.price);
+    
+    // Default newest (using id for simplicity in this mock)
+    if (sortBy === 'newest') filtered.sort((a,b) => b.id.localeCompare(a.id));
+
+    return (
+      <div className="container mx-auto px-6 py-12">
+        <h1 className="font-serif text-4xl text-[#3B2F2F] mb-8 text-center">The Collection</h1>
+        
+        {/* Filters Toolbar */}
+        <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 sticky top-20 z-20 bg-white/90 backdrop-blur-sm p-4 rounded-xl shadow-sm border border-[#F0D9DA]">
+          
+          {/* Categories */}
+          <div className="flex flex-wrap gap-2 justify-center">
+            {CATEGORIES.map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`px-4 py-2 rounded-full text-sm transition-all ${
+                  selectedCategory === cat.id 
+                    ? 'bg-[#3B2F2F] text-white shadow-md' 
+                    : 'bg-[#FFF8F0] text-[#8E7676] hover:bg-[#F4C2C2] hover:text-[#3B2F2F]'
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+
+          {/* Sort */}
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-[#8E7676]">Sort by:</span>
+            <select 
+              className="bg-[#FFF8F0] border-none rounded-lg text-sm text-[#3B2F2F] focus:ring-1 focus:ring-[#D4A5A5] py-2 pl-3 pr-8"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              <option value="newest">Newest</option>
+              <option value="low-high">Price: Low to High</option>
+              <option value="high-low">Price: High to Low</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Product Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+          {filtered.length > 0 ? (
+            filtered.map(product => renderProductCard(product))
+          ) : (
+            <div className="col-span-full text-center py-20">
+              <p className="text-[#8E7676] text-lg">No products found in this category.</p>
+              <button onClick={() => setSelectedCategory('all')} className="mt-4 text-[#D4A5A5] underline">View All</button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // --- VIEW: PRODUCT DETAIL ---
+  const ProductDetailView = () => {
+    if (!selectedProduct) return null;
+    return (
+      <div className="container mx-auto px-6 py-12">
+         <button 
+          onClick={() => setView('shop')}
+          className="flex items-center gap-2 text-[#8E7676] hover:text-[#3B2F2F] mb-6"
+         >
+           <ArrowRight className="rotate-180" size={16} /> Back to Shop
+         </button>
+
+         <div className="flex flex-col md:flex-row gap-12">
+            {/* Image */}
+            <div className="md:w-1/2">
+               <div className="aspect-square bg-gray-100 rounded-2xl overflow-hidden shadow-lg border border-[#F0D9DA]">
+                  <img src={selectedProduct.image} alt={selectedProduct.name} className="w-full h-full object-cover" />
+               </div>
+            </div>
+
+            {/* Details */}
+            <div className="md:w-1/2 flex flex-col justify-center">
+               <div className="mb-2">
+                 {selectedProduct.tags.map((tag, i) => <Badge key={i} type={tag}>{tag}</Badge>)}
+               </div>
+               <h1 className="font-serif text-4xl text-[#3B2F2F] mb-2">{selectedProduct.name}</h1>
+               <div className="flex items-center gap-4 mb-6">
+                 <span className="text-2xl font-bold text-[#3B2F2F]">₹{selectedProduct.price}</span>
+                 {selectedProduct.originalPrice > selectedProduct.price && (
+                   <span className="text-xl text-gray-400 line-through">₹{selectedProduct.originalPrice}</span>
+                 )}
+               </div>
+
+               <p className="text-[#8E7676] leading-relaxed mb-8">
+                 {selectedProduct.description}
+               </p>
+
+               <div className="bg-[#FFF8F0] p-6 rounded-xl mb-8">
+                  <h3 className="font-serif text-[#3B2F2F] mb-3">Why you'll love it:</h3>
+                  <ul className="text-sm text-[#8E7676] space-y-2">
+                    <li className="flex items-center gap-2"><Package size={14} /> Carefully packaged</li>
+                    <li className="flex items-center gap-2"><Heart size={14} /> Handmade with premium yarn</li>
+                    <li className="flex items-center gap-2"><Scissors size={14} /> Durable stitching</li>
+                  </ul>
+               </div>
+
+               <div className="flex gap-4">
+                  <button 
+                    onClick={() => addToCart(selectedProduct)}
+                    className="flex-1 bg-[#3B2F2F] text-white py-4 rounded-full font-medium hover:bg-[#D4A5A5] hover:shadow-lg transition-all"
+                  >
+                    Add to Bag
+                  </button>
+                  <button 
+                    onClick={() => {
+                       const msg = `Hi Crolaa! I'm interested in buying: ${selectedProduct.name}`;
+                       window.open(`https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(msg)}`, '_blank');
+                    }}
+                    className="px-6 py-4 rounded-full border-2 border-[#25D366] text-[#25D366] font-medium hover:bg-[#25D366] hover:text-white transition-all flex items-center justify-center gap-2"
+                  >
+                     <Phone size={18} /> Buy via WhatsApp
+                  </button>
+               </div>
+            </div>
+         </div>
+      </div>
+    );
+  };
+
+  // --- VIEW: CUSTOM ORDERS (UPDATED WITH GEMINI) ---
+  const CustomOrderView = () => {
+    const [formData, setFormData] = useState({
+      name: '',
+      type: 'Plushie',
+      description: '',
+      budget: '',
+      date: ''
+    });
+    const [isGenerating, setIsGenerating] = useState(false);
+
+    const handleMagicDescription = async () => {
+        if (!formData.description.trim()) {
+            alert("Please enter a rough idea first (e.g. 'Blue dinosaur')");
+            return;
+        }
+        setIsGenerating(true);
+        const prompt = `Turn this rough idea into a detailed, cute, and professional crochet order request description: "${formData.description}". 
+        Include details like yarn texture (chenille/cotton), safety eyes, size (approximate), and color palette. 
+        Keep it under 60 words. Start directly with the description.`;
+        
+        const enhancedText = await callGemini(prompt);
+        setFormData(prev => ({...prev, description: enhancedText}));
+        setIsGenerating(false);
+    };
+
+    const handleSubmit = (e) => {
+      e.preventDefault();
+      const msg = `
+🎨 *Custom Order Inquiry* 🎨
+Name: ${formData.name}
+Type: ${formData.type}
+Description: ${formData.description}
+Budget: ${formData.budget}
+Date Needed: ${formData.date}
+      `.trim();
+      window.open(`https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(msg)}`, '_blank');
+    };
+
+    return (
+      <div className="container mx-auto px-6 py-12">
+        <SectionTitle title="Custom Orders" subtitle="Have a specific idea? Let's bring it to life!" />
+        <div className="max-w-2xl mx-auto bg-white p-8 rounded-3xl shadow-lg border border-[#F0D9DA]">
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-[#3B2F2F] mb-1">Your Name</label>
+              <input required type="text" className="w-full bg-[#FFF8F0] border border-[#F0D9DA] rounded-lg p-3" 
+                value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-[#3B2F2F] mb-1">What would you like?</label>
+              <select className="w-full bg-[#FFF8F0] border border-[#F0D9DA] rounded-lg p-3"
+                value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}
+              >
+                <option>Plushie / Amigurumi</option>
+                <option>Bag / Tote</option>
+                <option>Wearable (Top/Shrug)</option>
+                <option>Home Decor</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                 <label className="block text-sm font-medium text-[#3B2F2F]">Description / Idea</label>
+                 <button 
+                    type="button"
+                    onClick={handleMagicDescription}
+                    disabled={isGenerating}
+                    className="text-xs flex items-center gap-1 text-[#C9799E] hover:text-[#3B2F2F] transition-colors"
+                 >
+                    {isGenerating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    {isGenerating ? "Weaving magic..." : "Magic Expand"}
+                 </button>
+              </div>
+              <textarea required rows="4" className="w-full bg-[#FFF8F0] border border-[#F0D9DA] rounded-lg p-3 transition-all focus:ring-1 focus:ring-[#D4A5A5] outline-none"
+                placeholder="e.g. A small blue dinosaur..."
+                value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})}
+              ></textarea>
+              <p className="text-[10px] text-[#8E7676] mt-1 text-right">Powered by Gemini ✨</p>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-[#3B2F2F] mb-1">Budget Range (₹)</label>
+                <input type="text" className="w-full bg-[#FFF8F0] border border-[#F0D9DA] rounded-lg p-3" 
+                  value={formData.budget} onChange={e => setFormData({...formData, budget: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[#3B2F2F] mb-1">Needed By</label>
+                <input type="date" className="w-full bg-[#FFF8F0] border border-[#F0D9DA] rounded-lg p-3" 
+                  value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})}
+                />
+              </div>
+            </div>
+            <button type="submit" className="w-full bg-[#3B2F2F] text-white py-4 rounded-xl font-medium hover:bg-[#D4A5A5] transition-all shadow-lg">
+              Send Inquiry to WhatsApp
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+  // --- VIEW: ABOUT ---
+  const AboutView = () => (
+    <div className="container mx-auto px-6 py-12">
+      <div className="flex flex-col md:flex-row items-center gap-12">
+        <div className="md:w-1/2">
+           <div className="rounded-3xl overflow-hidden shadow-xl border-8 border-white">
+              <img src="https://images.unsplash.com/photo-1615486511484-92e172cc416d?auto=format&fit=crop&q=80&w=800" alt="About Crolaa" className="w-full" />
+           </div>
+        </div>
+        <div className="md:w-1/2">
+           <h1 className="font-serif text-4xl text-[#3B2F2F] mb-6">Hi, I'm {CONFIG.owner}</h1>
+           <p className="text-[#8E7676] text-lg leading-relaxed mb-6">
+             Welcome to Crolaa! I started this journey out of a love for creating cute, tangible things from a simple ball of yarn. 
+             What began as a hobby in my room in Nagpur has grown into a small shop where I get to share my creations with you.
+           </p>
+           <p className="text-[#8E7676] text-lg leading-relaxed mb-6">
+             My mission is to add a touch of warmth and "kawaii" to your life with products that are not just made, but crafted with genuine love.
+           </p>
+           <div className="flex gap-8 mt-8">
+             <div>
+               <span className="block text-3xl font-bold text-[#D4A5A5]">500+</span>
+               <span className="text-sm text-[#3B2F2F]">Happy Customers</span>
+             </div>
+             <div>
+               <span className="block text-3xl font-bold text-[#D4A5A5]">1k+</span>
+               <span className="text-sm text-[#3B2F2F]">Pieces Crafted</span>
+             </div>
+           </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  // --- CART SLIDEOUT & CHECKOUT LOGIC ---
+  const CartSidebar = () => {
+    const subtotal = getCartTotal();
+    const shipping = subtotal > CONFIG.shippingThreshold ? 0 : CONFIG.shippingCost;
+    const total = subtotal + shipping;
+
+    // Payment Success View
+    if (checkoutStep === 'success') {
+      return (
+        <div className={`fixed inset-y-0 right-0 w-full md:w-[450px] bg-white shadow-2xl z-50 transform transition-transform duration-300 ${isCartOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+          <div className="h-full overflow-y-auto p-8 flex flex-col items-center justify-center text-center">
+             <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6 text-green-500">
+               <Package size={40} />
+             </div>
+             <h2 className="font-serif text-2xl text-[#3B2F2F] mb-2">Order Placed!</h2>
+             <p className="text-[#8E7676] mb-8">Please complete your payment to confirm.</p>
+             
+             <div className="bg-[#FFF8F0] p-6 rounded-2xl w-full mb-6 border border-[#F0D9DA]">
+                <p className="text-sm text-[#8E7676] mb-2">Total Amount</p>
+                <p className="text-3xl font-bold text-[#3B2F2F] mb-6">₹{lastOrderTotal}</p>
+                
+                {/* Simulated QR Code */}
+                <div className="w-48 h-48 bg-white mx-auto rounded-lg mb-4 flex items-center justify-center border-2 border-[#3B2F2F]">
+                   <img 
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=upi://pay?pa=${CONFIG.upiId}&pn=${CONFIG.storeName}&am=${lastOrderTotal}&cu=INR`} 
+                      alt="UPI QR Code"
+                      className="w-40 h-40"
+                   />
+                </div>
+                <p className="text-xs text-[#8E7676] font-mono mb-4">{CONFIG.upiId}</p>
+
+                <a 
+                  href={`upi://pay?pa=${CONFIG.upiId}&pn=${CONFIG.storeName}&am=${lastOrderTotal}&cu=INR`}
+                  className="block w-full bg-[#3B2F2F] text-white py-3 rounded-lg mb-3 hover:bg-[#D4A5A5]"
+                >
+                  Pay via UPI App
+                </a>
+             </div>
+
+             <p className="text-xs text-[#8E7676] mb-6">
+               Note: Please share the payment screenshot on WhatsApp after paying.
+             </p>
+
+             <button 
+               onClick={() => { setIsCartOpen(false); setCheckoutStep('cart'); }}
+               className="text-[#3B2F2F] underline"
+             >
+               Close
+             </button>
+          </div>
+        </div>
+      );
+    }
+
+    // Default Cart View
+    return (
+      <>
+        {/* Overlay */}
+        {isCartOpen && (
+          <div 
+            className="fixed inset-0 bg-black bg-opacity-30 z-40 backdrop-blur-sm"
+            onClick={() => setIsCartOpen(false)}
+          ></div>
+        )}
+        
+        {/* Sidebar */}
+        <div className={`fixed inset-y-0 right-0 w-full md:w-[450px] bg-white shadow-2xl z-50 transform transition-transform duration-300 flex flex-col ${isCartOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+          
+          {/* Header */}
+          <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-[#FFF8F0]">
+            <h2 className="font-serif text-xl text-[#3B2F2F]">Your Bag ({cart.reduce((a,c) => a+c.qty, 0)})</h2>
+            <button onClick={() => setIsCartOpen(false)} className="p-2 hover:bg-white rounded-full transition-colors"><X size={20} /></button>
+          </div>
+
+          {/* Items */}
+          <div className="flex-1 overflow-y-auto p-6">
+            {cart.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-[#8E7676]">
+                <ShoppingBag size={48} className="mb-4 opacity-30" />
+                <p>Your bag is empty.</p>
+                <button 
+                  onClick={() => { setIsCartOpen(false); handleNav('shop'); }}
+                  className="mt-4 text-[#D4A5A5] underline font-medium"
+                >
+                  Start Shopping
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {checkoutStep === 'cart' ? (
+                  // Step 1: List Items
+                  cart.map(item => (
+                    <div key={item.id} className="flex gap-4">
+                      <div className="w-20 h-20 rounded-lg overflow-hidden border border-gray-100">
+                        <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex justify-between items-start mb-1">
+                          <h3 className="font-medium text-[#3B2F2F] line-clamp-1">{item.name}</h3>
+                          <button onClick={() => removeFromCart(item.id)} className="text-gray-400 hover:text-red-400"><X size={14} /></button>
+                        </div>
+                        <p className="text-sm text-[#8E7676] mb-3">₹{item.price}</p>
+                        <div className="flex items-center gap-3">
+                          <button onClick={() => updateQty(item.id, -1)} className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-sm">-</button>
+                          <span className="text-sm font-medium w-4 text-center">{item.qty}</span>
+                          <button onClick={() => updateQty(item.id, 1)} className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-sm">+</button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  // Step 2: Details Form
+                  <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4">
+                    <h3 className="font-serif text-lg text-[#3B2F2F] mb-4">Shipping Details</h3>
+                    <input required placeholder="Full Name" className="w-full p-3 bg-gray-50 rounded-lg border border-gray-200" 
+                      value={orderDetails.name} onChange={e => setOrderDetails({...orderDetails, name: e.target.value})} />
+                    
+                    <input required placeholder="Phone Number" className="w-full p-3 bg-gray-50 rounded-lg border border-gray-200" 
+                      value={orderDetails.phone} onChange={e => setOrderDetails({...orderDetails, phone: e.target.value})} />
+                    
+                    <input placeholder="Email (Optional)" className="w-full p-3 bg-gray-50 rounded-lg border border-gray-200" 
+                      value={orderDetails.email} onChange={e => setOrderDetails({...orderDetails, email: e.target.value})} />
+                    
+                    <textarea required placeholder="Full Address" rows="2" className="w-full p-3 bg-gray-50 rounded-lg border border-gray-200" 
+                      value={orderDetails.address} onChange={e => setOrderDetails({...orderDetails, address: e.target.value})}></textarea>
+                    
+                    <input required placeholder="Pincode" className="w-full p-3 bg-gray-50 rounded-lg border border-gray-200" 
+                      value={orderDetails.pincode} onChange={e => setOrderDetails({...orderDetails, pincode: e.target.value})} />
+                    
+                    <textarea placeholder="Special instructions (e.g. Gift wrap message)" rows="2" className="w-full p-3 bg-gray-50 rounded-lg border border-gray-200" 
+                      value={orderDetails.notes} onChange={e => setOrderDetails({...orderDetails, notes: e.target.value})}></textarea>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Footer Actions */}
+          {cart.length > 0 && (
+            <div className="p-6 border-t border-gray-100 bg-white">
+              <div className="space-y-2 mb-6">
+                <div className="flex justify-between text-sm text-[#8E7676]">
+                  <span>Subtotal</span>
+                  <span>₹{subtotal}</span>
+                </div>
+                <div className="flex justify-between text-sm text-[#8E7676]">
+                  <span>Shipping</span>
+                  <span>{shipping === 0 ? <span className="text-green-600 font-medium">Free</span> : `₹${shipping}`}</span>
+                </div>
+                <div className="flex justify-between text-lg font-bold text-[#3B2F2F] pt-2 border-t border-dashed">
+                  <span>Total</span>
+                  <span>₹{total}</span>
+                </div>
+              </div>
+
+              {checkoutStep === 'cart' ? (
+                <button 
+                  onClick={() => setCheckoutStep('details')}
+                  className="w-full bg-[#3B2F2F] text-white py-4 rounded-xl font-medium hover:bg-[#D4A5A5] transition-all shadow-lg"
+                >
+                  Proceed to Checkout
+                </button>
+              ) : (
+                <div className="flex gap-3">
+                   <button 
+                    onClick={() => setCheckoutStep('cart')}
+                    className="flex-1 bg-gray-100 text-[#3B2F2F] py-4 rounded-xl font-medium hover:bg-gray-200"
+                  >
+                    Back
+                  </button>
+                  <button 
+                    type="submit" form="checkout-form"
+                    className="flex-[2] bg-[#25D366] text-white py-4 rounded-xl font-medium hover:bg-green-600 transition-all shadow-lg flex items-center justify-center gap-2"
+                  >
+                    <Instagram size={20} /> Order via WhatsApp
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  // --- RENDER MAIN LAYOUT ---
+  return (
+    <div className="min-h-screen bg-white font-sans text-gray-800 selection:bg-[#F4C2C2]">
+      
+      {/* Navigation */}
+      <nav className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[#F0D9DA]">
+        {/* Top Banner */}
+        <div className="bg-[#3B2F2F] text-[#FFF8F0] text-xs text-center py-2 tracking-wider">
+          ✨ FREE SHIPPING ON ORDERS ABOVE ₹{CONFIG.shippingThreshold} ✨
+        </div>
+        
+        <div className="container mx-auto px-6 h-20 flex items-center justify-between">
+          {/* Mobile Menu Button */}
+          <button className="md:hidden text-[#3B2F2F]" onClick={() => setIsMenuOpen(true)}>
+            <Menu />
+          </button>
+
+          {/* Logo */}
+          <div 
+            className="flex items-center gap-2 cursor-pointer"
+            onClick={() => handleNav('home')}
+          >
+            <div className="w-8 h-8 rounded-full bg-[#F4C2C2] flex items-center justify-center text-white font-bold">C</div>
+            <span className="font-serif text-2xl font-bold text-[#3B2F2F] tracking-tight">{CONFIG.storeName}</span>
+          </div>
+
+          {/* Desktop Links */}
+          <div className="hidden md:flex items-center gap-8 font-medium text-sm text-[#8E7676]">
+            {['Home', 'Shop', 'Custom Orders', 'About'].map(item => (
+              <button 
+                key={item} 
+                onClick={() => handleNav(item.split(' ')[0].toLowerCase())}
+                className={`hover:text-[#D4A5A5] transition-colors ${view === item.split(' ')[0].toLowerCase() ? 'text-[#D4A5A5]' : ''}`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+
+          {/* Cart Icon */}
+          <div className="flex items-center gap-4">
+             <button onClick={() => setIsCartOpen(true)} className="relative text-[#3B2F2F] hover:text-[#D4A5A5] transition-colors">
+               <ShoppingBag />
+               {cart.length > 0 && (
+                 <span className="absolute -top-2 -right-2 bg-[#D4A5A5] text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full font-bold animate-bounce">
+                   {cart.reduce((a,c) => a+c.qty, 0)}
+                 </span>
+               )}
+             </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Mobile Drawer Menu */}
+      {isMenuOpen && (
+        <div className="fixed inset-0 z-50 bg-white md:hidden animate-fade-in">
+           <div className="p-6 flex justify-between items-center border-b border-gray-100">
+             <span className="font-serif text-2xl font-bold text-[#3B2F2F]">{CONFIG.storeName}</span>
+             <button onClick={() => setIsMenuOpen(false)}><X /></button>
+           </div>
+           <div className="p-8 flex flex-col gap-6 text-xl text-[#3B2F2F] font-serif">
+              {['Home', 'Shop', 'Custom Orders', 'About'].map(item => (
+                <button 
+                  key={item}
+                  onClick={() => handleNav(item.split(' ')[0].toLowerCase())} 
+                  className="text-left py-2 border-b border-gray-50"
+                >
+                  {item}
+                </button>
+              ))}
+           </div>
+           <div className="absolute bottom-8 left-0 w-full text-center text-[#8E7676] text-sm">
+              Follow us on Instagram @crolaa._
+           </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="min-h-screen">
+        {view === 'home' && <HomeView />}
+        {view === 'shop' && <ShopView />}
+        {view === 'product' && <ProductDetailView />}
+        {view === 'custom' && <CustomOrderView />}
+        {view === 'about' && <AboutView />}
+      </main>
+
+      {/* AI Chat Button & Overlay */}
+      <div className="fixed bottom-6 right-6 z-30">
+        <button 
+          onClick={() => setIsAiChatOpen(!isAiChatOpen)}
+          className="group flex items-center gap-2 bg-[#FFF] p-4 rounded-full shadow-xl border border-[#F0D9DA] hover:scale-105 transition-transform"
+        >
+          <div className="bg-[#D4A5A5] text-white p-2 rounded-full">
+            <Sparkles size={20} />
+          </div>
+          <span className="font-serif text-[#3B2F2F] pr-2 hidden group-hover:block transition-all animate-fade-in">Gift Buddy</span>
+        </button>
+      </div>
+
+      {isAiChatOpen && <AiGiftBuddy products={PRODUCTS} onClose={() => setIsAiChatOpen(false)} />}
+
+      {/* Footer */}
+      <footer className="bg-[#3B2F2F] text-[#FFF8F0] pt-20 pb-10">
+        <div className="container mx-auto px-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-16">
+            <div className="col-span-1 md:col-span-1">
+              <span className="font-serif text-3xl font-bold block mb-4">Crolaa</span>
+              <p className="text-[#D4A5A5] text-sm leading-relaxed mb-6">
+                Handmade with love, crocheted with care. Bringing warmth to your everyday life through yarn.
+              </p>
+              <div className="flex gap-4">
+                <Instagram size={20} className="hover:text-[#F4C2C2] cursor-pointer" />
+                <Facebook size={20} className="hover:text-[#F4C2C2] cursor-pointer" />
+                <Twitter size={20} className="hover:text-[#F4C2C2] cursor-pointer" />
+              </div>
+            </div>
+
+            <div>
+              <h4 className="font-serif text-lg mb-6">Shop</h4>
+              <ul className="space-y-3 text-sm text-gray-400">
+                <li className="hover:text-white cursor-pointer" onClick={() => { setSelectedCategory('plushies'); handleNav('shop'); }}>Amigurumi</li>
+                <li className="hover:text-white cursor-pointer" onClick={() => { setSelectedCategory('bags'); handleNav('shop'); }}>Bags</li>
+                <li className="hover:text-white cursor-pointer" onClick={() => { setSelectedCategory('decor'); handleNav('shop'); }}>Home Decor</li>
+                <li className="hover:text-white cursor-pointer" onClick={() => handleNav('custom')}>Custom Orders</li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="font-serif text-lg mb-6">Info</h4>
+              <ul className="space-y-3 text-sm text-gray-400">
+                <li className="hover:text-white cursor-pointer" onClick={() => handleNav('about')}>About Us</li>
+                <li className="hover:text-white cursor-pointer">Shipping Policy</li>
+                <li className="hover:text-white cursor-pointer">Returns</li>
+                <li className="hover:text-white cursor-pointer">Privacy</li>
+              </ul>
+            </div>
+
+            <div>
+               <h4 className="font-serif text-lg mb-6">Contact</h4>
+               <ul className="space-y-4 text-sm text-gray-400">
+                 <li className="flex items-center gap-3"><MapPin size={16} /> Nagpur, Maharashtra</li>
+                 <li className="flex items-center gap-3"><Mail size={16} /> hello@crolaa.in</li>
+                 <li className="flex items-center gap-3"><Instagram size={16} /> @crolaa._</li>
+               </ul>
+            </div>
+          </div>
+          
+          <div className="border-t border-gray-700 pt-8 text-center text-xs text-gray-500">
+            &copy; 2025 Crolaa. All rights reserved. Designed with 💕
+          </div>
+        </div>
+      </footer>
+
+      {/* Cart Sidebar Render */}
+      <CartSidebar />
+
+    </div>
+  );
+}
